@@ -1,0 +1,9 @@
+langgraph
+langchain-core
+langchain-ollama
+mysql-connector-python
+pandas
+matplotlib
+seaborn
+python-dotenv
+sqlparse
