@@ -1,32 +1,53 @@
-START
-  |
-  v
-+--------+
-|  LLM   |
-+--------+
-    |
-    | Tool needed?
-    |
-   Yes -------------------+
-    |                     |
-    v                     |
-+---------+               |
-|  TOOLS  |               |
-+---------+               |
-    |                     |
-    +----------->---------+
-              |
-              v
-            LLM
-              |
-         No Tool Call
-              |
-              v
-             END
+Complete execution flow
+1. User enters the question
+   
+   main.py
+   
+   The question is passed to graph.invoke() with the initial state.
+2. Supervisor classifies the request
+   
+   supervisor.py + supervisor_prompt.py
+   
+   The supervisor LLM identifies that SQL, analysis, and visualization are required.
+   Plan: SQL → Analyst → Visualization
+3. SQL Agent starts
+   
+   sql_agent.py + sql_prompt.py
+   
+   The agent asks the model to inspect the database.
+4. Database tools execute
+   
+   tools/task_tools.py
+   
+   The schema is retrieved, SQL is generated, and queries are executed against MySQL.
+5. SQL results are stored
+   
+   state.py
+   
+   Columns, rows, schema, and successful datasets are written to shared state.
+6. Business Analyst starts
+   
+   analyst_agent.py + analyst_prompt.py
+   
+   The Analyst reads the SQL datasets and generates business insights.
+7. Visualization Agent starts
+   
+   visualization_agent.py + visualization_prompt.py
+   
+   It converts SQL results into a DataFrame, chooses the chart type, and calls Datawrapper.
+8. Finalizer combines everything
+   
+   supervisor.py → finalize_response()
+   
+   The finalizer receives the SQL results, business analysis, and chart URL.
+9. Final answer is displayed
+   
+   main.py
+   
+   The user receives the final response.
 
 
-
-
+![alt text](mermaid-diagram.png)
 
 
 
