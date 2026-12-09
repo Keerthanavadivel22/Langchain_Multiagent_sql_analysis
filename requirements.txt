@@ -1,0 +1,14 @@
+# Core
+streamlit>=1.40
+langgraph>=0.2.60
+langgraph-checkpoint-mysql[pymysql]>=2.0.0
+langchain-core>=0.3
+langchain-ollama>=0.3
+mysql-connector-python>=8.0
+PyMySQL>=1.1
+pandas>=2.0
+requests>=2.31
+python-dotenv>=1.0
+
+# Tests (optional)
+pytest>=8
