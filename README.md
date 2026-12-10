@@ -71,6 +71,7 @@ The supervisor runs only the agents the question needs.
 | Short-term | LangGraph checkpointer (`PyMySQLSaver`, tables created automatically) | Conversation and last result set of each chat, so "plot that as a pie chart" or "same for 2024" work |
 | Long-term | `sqa_memories` (per user, across chats) | Facts such as "amounts are in INR". Say "remember that …", state a preference ("I prefer …", "always …"), or edit them in the sidebar. Injected into the SQL, analyst and answer prompts |
 | History | `sqa_threads`, `sqa_messages` | Every message plus its SQL, result rows and chart, so old chats reopen exactly as they were. Multiple chats: create, switch, rename, delete, export |<img width="975" height="595" alt="0db87f84-8259-4ab2-8a44-dba4520f25ed" src="https://github.com/user-attachments/assets/01e0bf14-0037-4e5c-a250-91080b7dbae7" />
+![Uploading image.png…]()
 
 <img width="975" height="595" alt="image" src="https://github.com/user-attachments/assets/35c2b7fd-9c78-4100-a7fb-1f99741c9d74" />
 
