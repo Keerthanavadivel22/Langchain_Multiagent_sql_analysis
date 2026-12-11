@@ -17,7 +17,7 @@ load_dotenv()
 HIDDEN_TABLE_PREFIXES = ("sqa_",)
 HIDDEN_TABLES = frozenset({
     "checkpoints", "checkpoint_blobs", "checkpoint_writes",
-    "checkpoint_migrations", "agent_conversation_history",
+    "checkpoint_migrations", "agent_conversation_history", "agent_conversations",
 })
 
 
@@ -86,6 +86,7 @@ class Settings:
     history_turns: int
     max_stored_messages: int
     schema_ttl_s: int
+    allowed_databases: frozenset
     schema_prompt_max_chars: int
     preview_rows: int
     # Integrations / app
@@ -133,6 +134,8 @@ def get_settings() -> Settings:
         history_turns=max(0, _int("HISTORY_TURNS", 6)),
         max_stored_messages=max(4, _int("MAX_STORED_MESSAGES", 30)),
         schema_ttl_s=max(0, _int("SCHEMA_TTL_SECONDS", 600)),
+        allowed_databases=frozenset(
+            n.strip().lower() for n in os.getenv("DATA_DB_ALLOWED", "").split(",") if n.strip()),
         schema_prompt_max_chars=max(1000, _int("SCHEMA_PROMPT_MAX_CHARS", 6000)),
         preview_rows=max(3, _int("LLM_PREVIEW_ROWS", 20)),
         datawrapper_token=_str("DATAWRAPPER_API_TOKEN"),

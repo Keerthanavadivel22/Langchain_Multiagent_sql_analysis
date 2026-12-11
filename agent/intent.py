@@ -78,6 +78,21 @@ def extract_memory(text: str) -> str | None:
     return fact[:300] or None
 
 
+_PREFER_CHARTS_RE = re.compile(
+    r"\b(?:prefer|like|want|always|every)\b.*\bcharts?\b|\bcharts?\b.*\b(?:every|each|all|always)\b",
+    re.I,
+)
+_NO_CHARTS_RE = re.compile(r"\b(?:no|not|never|don'?t|without|stop)\b[^.\n]*\bcharts?\b", re.I)
+
+
+def prefers_charts(notes: str) -> bool:
+    """True when the user's saved notes say they want a chart with every answer."""
+    for line in (notes or "").splitlines():
+        if _PREFER_CHARTS_RE.search(line) and not _NO_CHARTS_RE.search(line):
+            return True
+    return False
+
+
 def classify(question: str, has_previous_data: bool) -> dict:
     """Return routing flags for one user message."""
     question = (question or "").strip()

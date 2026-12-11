@@ -12,6 +12,7 @@ from agent import intent
 from agent.context import configurable, last_human_text, latest_dataset
 from agent.state import AgentState
 from config import get_settings
+from database.context import default_database, resolve_database
 from models import ollama_models
 from persistence import long_term_memory
 from prompts.supervisor_prompt import SUPERVISOR_SYSTEM_PROMPT
@@ -60,7 +61,10 @@ def supervisor_plan(state: AgentState, config: RunnableConfig) -> dict:
         except Exception as exc:  # noqa: BLE001 - memory must never break a chat turn
             logger.warning("Long-term memory unavailable: %s", exc)
 
-    has_data = latest_dataset(state) is not None # type: ignore
+    database = resolve_database(configurable(config).get("database"))
+    previous_db = state.get("data_database") or default_database()
+    # Data fetched from another database must not be reused for a follow-up.
+    has_data = latest_dataset(state) is not None and previous_db == database
     flags = intent.classify(question, has_previous_data=has_data)
     needs_chart, needs_analysis = flags["needs_chart"], flags["needs_analysis"]
 
@@ -74,6 +78,8 @@ def supervisor_plan(state: AgentState, config: RunnableConfig) -> dict:
                 needs_chart = needs_chart or _llm_flags(question).get("needs_visualization") is True
             except Exception as exc:  # noqa: BLE001
                 logger.warning("LLM classification failed, using rules: %s", exc)
+        if not needs_chart and intent.prefers_charts(notes):
+            needs_chart = True            # saved preference: chart with every data question
         plan = [] if flags["reuse_data"] else ["sql"]
         if needs_analysis:
             plan.append("analyst")
@@ -87,6 +93,7 @@ def supervisor_plan(state: AgentState, config: RunnableConfig) -> dict:
     return {
         **_turn_reset(),
         "user_request": question,
+        "data_database": database,
         "user_context": notes,
         "saved_memories": saved,
         "reused_data": bool(flags["reuse_data"]),

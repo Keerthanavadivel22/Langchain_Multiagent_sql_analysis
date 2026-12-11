@@ -8,6 +8,7 @@ Pooling avoids a new TCP/auth handshake for every call.
 """
 from __future__ import annotations
 
+import re
 import threading
 from typing import Any
 
@@ -25,6 +26,13 @@ def _db_config(pool: str):
 def get_connection(pool: str = "data"):
     """Return a pooled connection. Call ``.close()`` to give it back."""
     cfg = _db_config(pool)
+    database = cfg.database
+    pool_key = pool
+    if pool == "data":                      # the chosen business database (per turn)
+        from database.context import current_database
+
+        database = current_database()
+        pool_key = f"data:{database}"
     missing = cfg.missing()
     if missing:
         prefix = "DB" if pool == "data" else "APP_DB (or DB)"
@@ -35,23 +43,23 @@ def get_connection(pool: str = "data"):
         )
 
     with _LOCK:
-        db_pool = _POOLS.get(pool)
+        db_pool = _POOLS.get(pool_key)
         if db_pool is None:
             from mysql.connector import pooling  # lazy: only needed at runtime
 
             db_pool = pooling.MySQLConnectionPool(
-                pool_name=f"sqa_{pool}",
+                pool_name="sqa_" + re.sub(r"[^A-Za-z0-9_]", "_", pool_key)[:40],
                 pool_size=get_settings().db_pool_size,
                 pool_reset_session=True,
                 host=cfg.host,
                 port=cfg.port,
                 user=cfg.user,
                 password=cfg.password,
-                database=cfg.database,
+                database=database,
                 connection_timeout=10,
                 charset="utf8mb4",
             )
-            _POOLS[pool] = db_pool
+            _POOLS[pool_key] = db_pool
 
     conn = db_pool.get_connection()
     try:  # revive connections that sat idle past MySQL's wait_timeout

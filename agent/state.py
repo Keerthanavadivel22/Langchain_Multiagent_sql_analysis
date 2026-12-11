@@ -20,6 +20,9 @@ class AgentState(TypedDict, total=False):
     user_context: str
     saved_memories: list[str]
 
+    # Which business database this thread last queried (follow-ups only reuse data from the same one)
+    data_database: str
+
     # Supervisor
     plan: list[str]            # subset of: sql, analyst, visualization
     step_index: int

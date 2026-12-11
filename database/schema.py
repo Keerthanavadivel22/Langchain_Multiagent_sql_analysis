@@ -11,6 +11,7 @@ import time
 
 from config import HIDDEN_TABLE_PREFIXES, HIDDEN_TABLES, get_settings
 from database.connection import get_connection
+from database.context import current_database
 
 _COLUMNS_SQL = """
     SELECT c.TABLE_NAME AS table_name, c.COLUMN_NAME AS column_name,
@@ -31,7 +32,7 @@ _FKS_SQL = """
     ORDER BY TABLE_NAME, ORDINAL_POSITION
 """
 
-_cache: dict = {"at": 0.0, "schema": None}
+_cache: dict[str, dict] = {}
 _lock = threading.Lock()
 
 
@@ -84,17 +85,18 @@ def _load_schema() -> dict:
 def get_database_schema(force: bool = False) -> dict:
     """Return {table: {columns, primary_keys, foreign_keys}} (cached)."""
     ttl = get_settings().schema_ttl_s
+    key = current_database()
     with _lock:
-        fresh = _cache["schema"] is not None and (time.time() - _cache["at"]) < ttl
+        entry = _cache.get(key)
+        fresh = entry is not None and (time.time() - entry["at"]) < ttl
         if force or not fresh:
-            _cache["schema"] = _load_schema()
-            _cache["at"] = time.time()
-        return _cache["schema"]
+            entry = _cache[key] = {"schema": _load_schema(), "at": time.time()}
+        return entry["schema"]
 
 
 def clear_schema_cache() -> None:
     with _lock:
-        _cache["schema"], _cache["at"] = None, 0.0
+        _cache.clear()
 
 
 def format_schema(schema: dict, with_types: bool = True) -> str:

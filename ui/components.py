@@ -34,13 +34,23 @@ def datawrapper_embed_html(chart_id: str, title: str = "Chart", height: int = 44
             .replace("{cid}", chart_id).replace("{height}", str(height)))
 
 
+def _embed_datawrapper(chart_id: str, title: str, height: int = 470) -> None:
+    """Embed a published chart. Newer Streamlit: st.iframe (components.html is deprecated)."""
+    if not re.fullmatch(r"[A-Za-z0-9]+", chart_id or ""):
+        raise ValueError("Invalid chart id")
+    url = f"https://datawrapper.dwcdn.net/{chart_id}/"
+    if hasattr(st, "iframe"):
+        st.iframe(url, height=height, alt=title or "Chart")
+    else:                                    # older Streamlit versions
+        components.html(datawrapper_embed_html(chart_id, title), height=height, scrolling=False)
+
+
 def render_chart(chart: dict, key: str) -> None:
     """Datawrapper iframe when published, otherwise a local Streamlit chart."""
     if chart.get("title"):
         st.markdown(f"**{escape_markdown(chart['title'])}**")
     if chart.get("id"):
-        components.html(datawrapper_embed_html(chart["id"], chart.get("title", "Chart")),
-                        height=470, scrolling=False)
+        _embed_datawrapper(chart["id"], chart.get("title", "Chart"))
         if chart.get("url"):
             st.markdown(f"[Open in Datawrapper ↗]({chart['url']})")
         return
@@ -94,7 +104,8 @@ def render_artifacts(artifacts: dict, key: str) -> None:
     for warning in artifacts.get("warnings", []):
         st.caption(f"⚠️ {warning}")
     if artifacts.get("elapsed_s") is not None:
-        st.caption(f"⏱ {artifacts['elapsed_s']}s")
+        db_note = f" · 🗄️ {artifacts['database']}" if artifacts.get("database") else ""
+        st.caption(f"⏱ {artifacts['elapsed_s']}s{db_note}")
 
 
 def render_message(message: dict) -> None:

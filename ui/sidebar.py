@@ -5,6 +5,7 @@ import streamlit as st
 
 from config import get_settings
 from database.connection import test_connection
+from database.context import default_database, list_databases
 from models.ollama_models import check_ollama
 from persistence import chats, long_term_memory
 from services import chat_service
@@ -56,6 +57,27 @@ def _chat_list(user: dict) -> None:
             st.rerun()
 
 
+@st.cache_data(ttl=60, show_spinner=False)
+def _databases() -> tuple[list[str], str]:
+    try:
+        return list_databases(), ""
+    except Exception as exc:  # noqa: BLE001
+        return [], f"{type(exc).__name__}: {exc}"
+
+
+def _database_section() -> None:
+    names, error = _databases()
+    if error or not names:
+        st.caption(f"Database: {default_database() or '(not set)'}"
+                   + (f" - could not list databases ({error})" if error else ""))
+        return
+    if st.session_state.get("database") not in names:
+        st.session_state.database = names[0]
+    st.selectbox("🗄️ Database", names, key="database",
+                 help="The database the assistant queries. Each answer remembers which one "
+                      "it used, so re-opening a chat switches back to it.")
+
+
 def _settings_section() -> None:
     token_set = bool(get_settings().datawrapper_token)
     st.toggle("Publish charts to Datawrapper", key="publish_charts", disabled=not token_set,
@@ -105,6 +127,7 @@ def _status_section() -> None:
         st.caption(("✅" if get_settings().datawrapper_token else "➖") + " Datawrapper token")
         if st.button("Refresh", key="refresh_health"):
             _health.clear()
+            _databases.clear()
             st.rerun()
 
 
@@ -113,6 +136,7 @@ def render_sidebar(user: dict) -> None:
         st.markdown("### 📊 SQL Data Analyst")
         _chat_list(user)
         st.divider()
+        _database_section()
         _settings_section()
         _memory_section(user)
         _status_section()

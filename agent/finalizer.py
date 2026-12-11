@@ -15,6 +15,7 @@ from langchain_core.runnables import RunnableConfig
 from agent.context import configurable, current_datasets, recent_dialogue
 from agent.state import AgentState
 from config import get_settings
+from database.context import bind_database
 from models import ollama_models
 from prompts.finalizer_prompt import CHAT_SYSTEM_PROMPT, FINALIZER_SYSTEM_PROMPT
 from tools.data_facts import dataset_preview, markdown_table
@@ -42,12 +43,13 @@ def _chat_answer(state: AgentState, settings) -> str:
 
 
 def _schema_answer() -> str:
+    from database.context import current_database
     from database.schema import get_database_schema
 
     schema = get_database_schema()
     if not schema:
-        return "No tables were found in the database."
-    lines = [f"The database has **{len(schema)} table{'s' if len(schema) != 1 else ''}**:", ""]
+        return f"No tables were found in the database `{current_database()}`."
+    lines = [f"The database `{current_database()}` has **{len(schema)} table{'s' if len(schema) != 1 else ''}**:", ""]
     for table, info in schema.items():
         pks = set(info["primary_keys"])
         cols = ", ".join(f"{c['name']}{' 🔑' if c['name'] in pks else ''}" for c in info["columns"])
@@ -107,6 +109,7 @@ def finalize_response(state: AgentState, config: RunnableConfig) -> dict:
     errors = list(state.get("errors", []))
 
     if state.get("schema_question"):
+        bind_database(state, config)
         try:
             answer = _schema_answer()
         except Exception as exc:  # noqa: BLE001

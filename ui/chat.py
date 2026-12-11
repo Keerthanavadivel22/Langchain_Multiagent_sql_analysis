@@ -31,6 +31,12 @@ def load_messages(user: dict) -> None:
         return
     st.session_state.messages = chats.get_messages(user["id"], thread_id) if thread_id else []
     st.session_state.loaded_thread = thread_id
+    # Re-opening a chat switches back to the database it last used.
+    for message in reversed(st.session_state.messages):
+        used = (message.get("artifacts") or {}).get("database")
+        if used:
+            st.session_state.database = used
+            break
 
 
 def _use_example(text: str) -> None:
@@ -53,7 +59,8 @@ def _run_turn(user: dict, prompt: str) -> None:
         with st.status("Working on it…", expanded=True) as status:
             for event in stream_turn(user["id"], thread_id, prompt,
                                      publish_charts=bool(st.session_state.publish_charts),
-                                     include_table=False):
+                                     include_table=False,
+                                     database=st.session_state.get("database")):
                 if event["type"] == "progress":
                     if event.get("done"):
                         st.write(f"✅ {event['done']}")

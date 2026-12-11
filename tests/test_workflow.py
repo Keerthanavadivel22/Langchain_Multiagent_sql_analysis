@@ -111,3 +111,50 @@ def test_show_tables_answered_from_schema_without_model(env, monkeypatch):
     out = run(graph, uid, "Show me all tables in the database.")
     assert calls == [] and out["plan"] == []
     assert "**1 table**" in out["final_answer"] and "orders" in out["final_answer"] and "customers.id" in out["final_answer"]
+
+
+def test_model_retries_with_penalty_after_repeat_abort(monkeypatch):
+    from models import ollama_models as om
+
+    used = []
+
+    class Fake:
+        def __init__(self, retry): self.retry = retry
+        def invoke(self, messages):
+            used.append(self.retry)
+            if not self.retry:
+                raise RuntimeError("prediction aborted, token repeat limit reached (status code: -1)")
+            class R: content = '{"action":"final_answer"}'
+            return R()
+
+    monkeypatch.setattr(om, "get_llm", lambda role, loop_retry=False: Fake(loop_retry))
+    monkeypatch.setattr(om.time, "sleep", lambda s: None)
+    assert om.invoke("sql", ["hi"])
+    assert used == [False, True]
+
+
+def test_repeat_error_message_is_friendly(monkeypatch):
+    from models import ollama_models as om
+    err = om._translate(RuntimeError("prediction aborted, token repeat limit reached"), "sql")
+    assert "repeating itself" in str(err)
+
+
+def test_not_available_when_no_matching_table(env, monkeypatch):
+    calls, uid, graph = env
+    monkeypatch.setattr(ollama_models, "invoke", lambda role, messages, retries=1: json.dumps(
+        {"action": "final_answer", "arguments": {"answer": "NOT_AVAILABLE: There is no employees table; tables are orders, customers."}}))
+    out = run(graph, uid, "Show all employees")
+    assert not out["sql_success"]
+    assert "no employees table" in out["final_answer"]
+
+
+def test_sql_agent_uses_selected_database(env, monkeypatch):
+    from database import context
+    calls, uid, graph = env
+    seen = []
+    monkeypatch.setattr(sql_agent, "get_schema_text", lambda *a, **k: seen.append(context.current_database()) or "x(a)")
+    monkeypatch.setattr(context, "list_databases", lambda force=False: ["agentdb", "company_analytics_db"])
+    monkeypatch.setattr(context, "default_database", lambda: "agentdb")
+    run(graph, uid, "Show monthly revenue", database="company_analytics_db")
+    assert seen and seen[0] == "company_analytics_db"
+    context.set_database(None)

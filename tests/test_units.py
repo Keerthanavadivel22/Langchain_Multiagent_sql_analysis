@@ -84,3 +84,31 @@ def test_schema_questions_detected():
         assert intent.classify(q, False)["schema"], q
     for q in ["Show monthly revenue", "Top 5 customers by spending", "count the orders table rows per customer"]:
         assert not intent.classify(q, False)["schema"], q
+
+
+def test_prefers_charts_note():
+    from agent import intent
+    assert intent.prefers_charts("- i prefer charts with every possible question")
+    assert intent.prefers_charts("- always show a chart")
+    assert not intent.prefers_charts("- i work in sales")
+    assert not intent.prefers_charts("- no charts please")
+
+
+def test_database_context_and_cross_db_guard(monkeypatch):
+    import pytest
+    from database import context
+    from tools import sql_tools
+
+    monkeypatch.setattr(context, "list_databases", lambda force=False: ["shop", "hr"])
+    context.set_database("shop")
+    assert context.current_database() == "shop"
+    sql_tools._reject_other_databases("SELECT * FROM customers")
+    with pytest.raises(ValueError):
+        sql_tools._reject_other_databases("SELECT * FROM hr.employees")
+    with pytest.raises(ValueError):
+        sql_tools._reject_other_databases("SELECT * FROM `hr`.`employees`")
+    sql_tools._reject_other_databases("SELECT * FROM shop.customers")
+    monkeypatch.setattr(context, "default_database", lambda: "shop")
+    assert context.resolve_database("HR") == "hr"
+    assert context.resolve_database("mysql; DROP") == "shop"
+    context.set_database(None)

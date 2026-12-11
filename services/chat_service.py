@@ -43,6 +43,8 @@ def build_artifacts(final: dict, elapsed: float) -> dict:
     spec = final.get("chart_spec")
     if spec:
         artifacts["chart"] = {**spec, "url": final.get("chart_url", ""), "id": final.get("chart_id", "")}
+    if final.get("data_database"):
+        artifacts["database"] = final["data_database"]
     if final.get("saved_memories"):
         artifacts["saved_memories"] = final["saved_memories"]
     if final.get("errors"):
@@ -60,7 +62,8 @@ def friendly_error(exc: Exception) -> str:
 
 
 def stream_turn(user_id: int, thread_id: str, question: str, *,
-                publish_charts: bool = True, include_table: bool = False) -> Iterator[dict]:
+                publish_charts: bool = True, include_table: bool = False,
+                database: str | None = None) -> Iterator[dict]:
     """Run one turn. Yields {"type": "progress", ...} events, then one {"type": "result", ...}.
 
     The result contains: answer, artifacts, message_id, error (str or "").
@@ -71,6 +74,7 @@ def stream_turn(user_id: int, thread_id: str, question: str, *,
     config = {"configurable": {
         "thread_id": thread_id, "user_id": user_id,
         "publish_charts": publish_charts, "include_table": include_table,
+        "database": database,
     }}
     final: dict = {}
     error = ""

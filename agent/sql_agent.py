@@ -15,11 +15,13 @@ import logging
 import re
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langchain_core.runnables import RunnableConfig
 
 from agent.action_parser import parse_agent_action
 from agent.context import recent_dialogue
 from agent.state import AgentState
 from config import get_settings
+from database.context import bind_database
 from database.schema import get_schema_text
 from models import ollama_models
 from prompts.sql_prompt import SQL_AGENT_PROMPT
@@ -47,7 +49,25 @@ def _build_question(state: AgentState, settings) -> str:
     return "\n\n".join(parts)
 
 
-def sql_agent_node(state: AgentState) -> dict:
+def _matching_tables(question: str) -> list[str]:
+    """Tables whose name appears (singular or plural) in the question."""
+    try:
+        from database.schema import get_database_schema
+
+        tables = list(get_database_schema())
+    except Exception:  # noqa: BLE001
+        return []
+    words = {w.rstrip("s") for w in re.findall(r"[a-z]{4,}", (question or "").lower())}
+    found = []
+    for table in tables:
+        parts = {p.rstrip("s") for p in table.lower().split("_") if len(p) >= 4}
+        if parts & words:
+            found.append(table)
+    return found
+
+
+def sql_agent_node(state: AgentState, config: RunnableConfig) -> dict:
+    bind_database(state, config)
     settings = get_settings()
     step = state.get("step_index", 0) + 1
 
@@ -74,6 +94,7 @@ def sql_agent_node(state: AgentState) -> dict:
         messages: list = [SystemMessage(content=system_prompt),
                           HumanMessage(content=_build_question(state, settings))]
         parse_failures = 0
+        refused_once = False
 
         for iteration in range(1, settings.sql_max_iterations + 1):
             reply = ollama_models.invoke("sql", messages)
@@ -99,6 +120,17 @@ def sql_agent_node(state: AgentState) -> dict:
                     break
                 if failed:
                     raise RuntimeError("The model tried to finish after only failed SQL queries.")
+                text = str((args or {}).get("answer", "")).strip()
+                if text.upper().startswith("NOT_AVAILABLE"):
+                    matches = _matching_tables(state.get("user_request", ""))
+                    if matches and not refused_once:
+                        refused_once = True      # small models give up too easily: push back once
+                        messages += [AIMessage(content=reply), HumanMessage(content=(
+                            f"The schema DOES contain matching table(s): {', '.join(matches)}. "
+                            "Write and execute the SQL query now."))]
+                        continue
+                    note = text.split(":", 1)[1].strip() if ":" in text else ""
+                    return finish(note or "The selected database has no table that can answer this question.")
                 messages += [AIMessage(content=reply), HumanMessage(content=(
                     "You have not run any query yet. Write and execute the SQL query now."))]
                 continue

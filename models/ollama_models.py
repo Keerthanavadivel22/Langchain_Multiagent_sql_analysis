@@ -37,7 +37,9 @@ _ROLES = {
 
 
 @lru_cache(maxsize=None)
-def get_llm(role: str):
+def get_llm(role: str, loop_retry: bool = False):
+    """Cached client for a role. ``loop_retry`` is the variant used after the model
+    got stuck repeating itself: a little randomness and a stronger repeat penalty."""
     from langchain_ollama import ChatOllama  # lazy import
 
     family, json_mode, num_predict = _ROLES[role]
@@ -45,7 +47,8 @@ def get_llm(role: str):
     return ChatOllama(
         model=s.sql_model if family == "sql" else s.llm_model,
         base_url=s.ollama_base_url,
-        temperature=0,
+        temperature=0.4 if loop_retry else 0,
+        repeat_penalty=1.3 if loop_retry else 1.1,
         num_ctx=s.llm_num_ctx,
         num_predict=num_predict,
         keep_alive=s.llm_keep_alive,
@@ -72,6 +75,11 @@ def _translate(exc: Exception, role: str) -> LLMError:
         )
     if "not found" in text.lower() and "model" in text.lower():
         return LLMError(f"Ollama model '{model}' is not installed. Run: ollama pull {model}")
+    if "repeat limit" in text.lower() or "prediction aborted" in text.lower():
+        return LLMError(
+            f"The model '{model}' got stuck repeating itself. Try rephrasing the question, "
+            "or use a larger model (SQL_MODEL=qwen2.5-coder:7b)."
+        )
     if "timeout" in name.lower() or "timed out" in text.lower():
         return LLMError(
             f"The model '{model}' took longer than {s.llm_timeout_s}s. Try a smaller model "
@@ -80,19 +88,31 @@ def _translate(exc: Exception, role: str) -> LLMError:
     return LLMError(f"Model call failed ({name}): {text[:300]}")
 
 
+def _is_loop_error(exc: Exception) -> bool:
+    text = str(exc).lower()
+    return "repeat limit" in text or "prediction aborted" in text
+
+
 def invoke(role: str, messages: Sequence, retries: int = 1) -> str:
-    """Call the model for ``role`` and return plain text. Raises LLMError."""
-    llm = get_llm(role)
+    """Call the model for ``role`` and return plain text. Raises LLMError.
+
+    If Ollama aborts a run because the model started repeating itself, the call
+    is retried with a repeat penalty and a little randomness.
+    """
     last: LLMError | None = None
+    loop_retry = False
     for attempt in range(retries + 1):
         try:
-            text = _text(llm.invoke(list(messages))).strip()
+            text = _text(get_llm(role, loop_retry).invoke(list(messages))).strip()
             if text:
                 return text
             last = LLMError("The model returned an empty response.")
+            loop_retry = True               # empty output is often a degenerate run too
         except Exception as exc:  # noqa: BLE001 - translated below
             last = _translate(exc, role)
-            if "not installed" in str(last) or "Cannot reach" in str(last):
+            if _is_loop_error(exc):
+                loop_retry = True
+            elif "not installed" in str(last) or "Cannot reach" in str(last):
                 break  # retrying cannot help
         if attempt < retries:
             time.sleep(1.0)

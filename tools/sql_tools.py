@@ -154,11 +154,28 @@ def _dedupe(names: list[str]) -> list[str]:
     return result
 
 
+def _reject_other_databases(sql: str) -> None:
+    """Queries stay inside the selected database (switch it in the sidebar instead)."""
+    from database.context import current_database, list_databases
+
+    try:
+        others = [n for n in list_databases() if n.lower() != current_database().lower()]
+    except Exception:  # noqa: BLE001
+        return
+    masked = _mask_literals(sql).replace("`", "")
+    for name in others:
+        if re.search(rf"(?<![\w$.]){re.escape(name)}\s*\.", masked, re.IGNORECASE):
+            raise ValueError(
+                f"Only the selected database ({current_database()}) can be queried. "
+                f"'{name}' is another database - choose it in the sidebar to query it.")
+
+
 def run_select(query: str) -> dict:
     """Validate and run one SELECT. Returns columns, rows (list of lists), row_count, truncated."""
     settings = get_settings()
     safe = validate_read_only_sql(query)
     cap = settings.sql_max_rows
+    _reject_other_databases(safe)
     final_sql = _apply_row_cap(safe, cap)
 
     conn = get_connection("data")

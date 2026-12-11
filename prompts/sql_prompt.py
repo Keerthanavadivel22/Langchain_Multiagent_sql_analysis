@@ -17,6 +17,10 @@ WORKFLOW
 1. Decide the metric and the level it applies to (record, order, customer, product, category, month).
 2. JOIN only through the foreign keys shown in the schema. Never invent tables or columns.
 3. Write one MySQL SELECT (or WITH ... SELECT) and execute it.
+   If NO table in the schema can answer the question (for example "employees" but
+   there is no employee-like table), do not query an unrelated table. Reply
+   {"action": "final_answer", "arguments": {"answer": "NOT_AVAILABLE: <one sentence naming the
+   missing data and the tables that do exist>"}}
 4. If it fails, read the error, fix it and run a DIFFERENT query (max 3 attempts).
    Never repeat a failed query and never treat an error as an empty result.
 5. After a successful query you see a preview; reply with final_answer unless
@@ -34,6 +38,9 @@ BUSINESS RULES
 - Monthly payment revenue: DATE_FORMAT(payments.payment_date, '%Y-%m') AS month,
   SUM(payments.amount) AS total_revenue; exclude NULL dates; ORDER BY month;
   return all months unless the user limits them; do not join orders unnecessarily.
+- "Never / not / without" questions (for example products never ordered): use
+  LEFT JOIN ... WHERE <joined key> IS NULL, or NOT EXISTS. Return the identifying
+  columns (id and name). Keep the query short; do not add extra columns or joins.
 - "Top N" -> ORDER BY ... DESC LIMIT N. Otherwise do not add LIMIT (the system caps rows).
 - Use clear column aliases (month, total_revenue, customer_name ...).
 - For follow-up questions ("that", "same for 2024") use the CONVERSATION and
